@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blockchain Traceability DApp</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        .dashboard-card {
+            background-color: #fff;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            padding: 2rem;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            border: 1px solid #d1d5db;
+            margin-bottom: 1rem;
+        }
+
+        .btn-primary {
+            background-color: #10b981;
+            color: #fff;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            transition: background-color 0.3s;
+        }
+
+        .btn-primary:hover {
+            background-color: #059669;
+        }
+
+        .btn-secondary {
+            background-color: #e5e7eb;
+            color: #374151;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            transition: background-color 0.3s;
+        }
+
+        .btn-secondary:hover {
+            background-color: #d1d5db;
+        }
+
+        .loading-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 200px;
+        }
+
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #10b981;
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-100 min-h-screen p-8">
+
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <p id="modal-message" class="text-lg font-semibold mb-4"></p>
+            <button id="modal-close" class="btn-primary">OK</button>
+        </div>
+    </div>
+
+    <div id="app" class="max-w-7xl mx-auto">
+        </div>
+
+    <script>
+        // --- DAPP CONFIGURATION ---
+        // IMPORTANT: Replace with your deployed contract address and ABI
+        const contractAddress = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+        const abi = [{"inputs":[{"internalType":"address","name":"_farmer","type":"address"},{"internalType":"address","name":"_collector","type":"address"},{"internalType":"address","name":"_auditor","type":"address"},{"internalType":"address","name":"_manufacturer","type":"address"},{"internalType":"address","name":"_distributor","type":"address"},{"internalType":"address","name":"_serverAddress","type":"address"}],"stateMutability":"nonpayable","type":"constructor"},{"anonymous":false,"inputs":[{"indexed":false,"internalType":"string","name":"batchId","type":"string"},{"indexed":true,"internalType":"address","name":"farmer","type":"address"}],"name":"BatchCreated","type":"event"},{"anonymous":false,"inputs":[{"indexed":false,"internalType":"string","name":"batchId","type":"string"},{"indexed":false,"internalType":"string","name":"newStatus","type":"string"}],"name":"BatchUpdated","type":"event"},{"inputs":[{"internalType":"string","name":"_batchId","type":"string"},{"internalType":"string","name":"_notes","type":"string"}],"name":"auditBatch","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"internalType":"string","name":"_batchId","type":"string"},{"internalType":"string","name":"_collectionDate","type":"string"}],"name":"collectBatch","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"internalType":"string","name":"_batchId","type":"string"},{"internalType":"string","name":"_cropType","type":"string"},{"internalType":"uint256","name":"_quantity","type":"uint256"},{"internalType":"string","name":"_harvestDate","type":"string"},{"internalType":"string","name":"_farmLocation","type":"string"},{"internalType":"address","name":"_farmerAddress","type":"address"}],"name":"createBatchFromClient","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"internalType":"string","name":"_batchId","type":"string"},{"internalType":"string","name":"_destination","type":"string"}],"name":"distributeBatch","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"internalType":"string","name":"_batchId"}],"name":"getBatchDetails","outputs":[{"components":[{"internalType":"address","name":"farmer","type":"address"},{"internalType":"string","name":"cropType","type":"string"},{"internalType":"uint256","name":"quantity","type":"uint256"},{"internalType":"string","name":"harvestDate","type":"string"},{"internalType":"string","name":"farmLocation","type":"string"},{"internalType":"enum Traceability.Status","name":"status","type":"uint8"},{"internalType":"address","name":"collector","type":"address"},{"internalType":"string","name":"collectionDate","type":"string"},{"internalType":"address","name":"auditor","type":"address"},{"internalType":"string","name":"auditorNotes","type":"string"},{"internalType":"address","name":"manufacturer","type":"address"},{"internalType":"string","name":"productType","type":"string"},{"internalType":"address","name":"distributor","type":"address"},{"internalType":"string","name":"destination","type":"string"}],"internalType":"struct Traceability.Batch","name":"","type":"tuple"}],"stateMutability":"view","type":"function"},{"inputs":[{"internalType":"string","name":"_batchId","type":"string"},{"internalType":"string","name":"_productType","type":"string"}],"name":"manufactureBatch","outputs":[],"stateMutability":"nonpayable","type":"function"},{"inputs":[{"internalType":"address","name":"","type":"address"}],"name":"roles","outputs":[{"internalType":"string","name":"","type":"string"}],"stateMutability":"view","type":"function"},{"inputs":[],"name":"serverAddress","outputs":[{"internalType":"address","name":"","type":"string"}],"stateMutability":"view","type":"function"},{"inputs":[{"internalType":"address","name":"","type":"address"},{"internalType":"uint256","name":"","type":"uint256"}],"name":"userBatches","outputs":[{"internalType":"string","name":"","type":"string"}],"stateMutability":"view","type":"function"}];
+
+        // --- GLOBAL VARIABLES & STATE ---
+        let provider, signer, contract;
+        let userAddress = null;
+        let userRole = null;
+        let batches = [];
+        const appElement = document.getElementById('app');
+        const modal = document.getElementById('modal');
+        const modalMessage = document.getElementById('modal-message');
+        const modalCloseBtn = document.getElementById('modal-close');
+        
+        // --- UTILITY FUNCTIONS ---
+        function showModal(message) {
+            modalMessage.textContent = message;
+            modal.style.display = 'flex';
+        }
+
+        modalCloseBtn.addEventListener('click', () => {
+            modal.style.display = 'none';
+        });
+
+        // Map status number to string
+        const statusMap = {
+            0: 'Created',
+            1: 'Collected',
+            2: 'Audited',
+            3: 'Manufactured',
+            4: 'Distributed'
+        };
+
+        // --- RENDER FUNCTIONS ---
+        async function renderApp() {
+            if (!userAddress) {
+                appElement.innerHTML = `
+                    <div class="dashboard-card max-w-md mx-auto text-center">
+                        <h2 class="text-2xl font-bold mb-4">Choose Your Role</h2>
+                        <p class="mb-4 text-gray-600">Select your role to access the correct dashboard.</p>
+                        <select id="role-select" class="form-input">
+                            <option value="farmer">Farmer</option>
+                            <option value="collector">Collector</option>
+                            <option value="auditor">Auditor</option>
+                            <option value="manufacturer">Manufacturer</option>
+                            <option value="distributor">Distributor</option>
+                            <option value="customer">Customer</option>
+                        </select>
+                        <button id="select-role-btn" class="btn-primary w-full">Go to Dashboard</button>
+                    </div>
+                `;
+                document.getElementById('select-role-btn').addEventListener('click', handleRoleSelection);
+                return;
+            }
+
+            appElement.innerHTML = `
+                <div class="flex justify-between items-center mb-6">
+                    <h1 class="text-4xl font-extrabold text-gray-800">Blockchain Traceability</h1>
+                    <div class="text-gray-600">
+                        ${userAddress !== 'farmer-client' ? `Wallet: ${userAddress.substring(0, 6)}...${userAddress.substring(userAddress.length - 4)}` : 'Role: Farmer'}
+                    </div>
+                </div>
+                <div id="dashboard-container">
+                    ${renderDashboard()}
+                </div>
+            `;
+            document.getElementById('logout-btn')?.addEventListener('click', disconnectWallet);
+            attachEventListeners();
+        }
+
+        async function handleRoleSelection() {
+            userRole = document.getElementById('role-select').value;
+            if (userRole === 'farmer') {
+                userAddress = 'farmer-client'; // A client-side placeholder for the farmer
+            } else if (userRole === 'customer') {
+                userAddress = 'customer-client'; // A client-side placeholder for the customer
+            } else {
+                try {
+                    if (typeof window.ethereum === 'undefined') {
+                        showModal("MetaMask is not installed. Please install it to use this DApp.");
+                        return;
+                    }
+                    await window.ethereum.request({ method: 'eth_requestAccounts' });
+                    provider = new ethers.providers.Web3Provider(window.ethereum);
+                    signer = provider.getSigner();
+                    userAddress = await signer.getAddress();
+                    contract = new ethers.Contract(contractAddress, abi, signer);
+                } catch (error) {
+                    console.error("Error connecting wallet:", error);
+                    showModal("Could not connect to wallet. Please try again.");
+                    userRole = null;
+                    userAddress = null;
+                    renderApp();
+                    return;
+                }
+            }
+            await fetchAllBatches();
+            renderApp();
+        }
+
+        function renderDashboard() {
+            let dashboardContent = '';
+            switch (userRole) {
+                case 'farmer':
+                    dashboardContent = renderFarmerDashboard();
+                    break;
+                case 'collector':
+                    dashboardContent = renderCollectorDashboard();
+                    break;
+                case 'auditor':
+                    dashboardContent = renderAuditorDashboard();
+                    break;
+                case 'manufacturer':
+                    dashboardContent = renderManufacturerDashboard();
+                    break;
+                case 'distributor':
+                    dashboardContent = renderDistributorDashboard();
+                    break;
+                case 'customer':
+                    dashboardContent = renderCustomerDashboard();
+                    break;
+                default:
+                    dashboardContent = '<div class="dashboard-card max-w-md mx-auto text-center">You are not a registered user.</div>';
+            }
+
+            return `
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-3xl font-bold text-gray-700 capitalize">${userRole} Dashboard</h2>
+                    <button id="logout-btn" class="btn-secondary">Disconnect</button>
+                </div>
+                ${dashboardContent}
+            `;
+        }
+
+        function renderFarmerDashboard() {
+            const farmerBatches = batches.filter(b => b.farmer.toLowerCase() === userAddress.toLowerCase());
+            return `
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">Create New Batch</h3>
+                        <form id="create-batch-form">
+                            <input type="text" id="crop-type" class="form-input" placeholder="Crop Type (e.g. Rice)" required>
+                            <input type="number" id="quantity" class="form-input" placeholder="Quantity (kg)" required>
+                            <input type="date" id="harvest-date" class="form-input" required>
+                            <input type="text" id="farm-location" class="form-input" placeholder="Farm Location" required>
+                            <button type="submit" class="btn-primary w-full">Create Batch</button>
+                        </form>
+                    </div>
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">My Batch History</h3>
+                        <ul id="batch-history-list" class="space-y-4">
+                            ${farmerBatches.length > 0 ? farmerBatches.map(batch => `
+                                <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                                    <div class="font-semibold text-gray-800">Batch ID: ${batch.batchId}</div>
+                                    <div class="text-sm text-gray-600">Crop: ${batch.cropType} • Qty: ${batch.quantity} kg</div>
+                                    <div class="text-sm text-gray-600">Status: ${statusMap[batch.status]}</div>
+                                </li>
+                            `).join('') : '<div class="text-gray-500">No batches found.</div>'}
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderCollectorDashboard() {
+            const collectedBatches = batches.filter(b => b.collector.toLowerCase() === userAddress.toLowerCase());
+            return `
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">Collect Batch</h3>
+                        <form id="collect-batch-form">
+                            <input type="text" id="batch-id-input" class="form-input" placeholder="Enter Batch ID" required>
+                            <input type="date" id="collection-date" class="form-input" required>
+                            <button type="submit" class="btn-primary w-full">Confirm & Forward to Auditor</button>
+                        </form>
+                    </div>
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">Collected Batches</h3>
+                        <ul class="space-y-4">
+                            ${collectedBatches.length > 0 ? collectedBatches.map(batch => `
+                                <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                                    <div class="font-semibold text-gray-800">Batch ID: ${batch.batchId}</div>
+                                    <div class="text-sm text-gray-600">Crop: ${batch.cropType} • Farmer: ${batch.farmer.substring(0,6)}...</div>
+                                    <div class="text-sm text-gray-600">Status: ${statusMap[batch.status]}</div>
+                                </li>
+                            `).join('') : '<div class="text-gray-500">No batches collected.</div>'}
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function renderAuditorDashboard() {
+            const auditedBatches = batches.filter(b => b.auditor.toLowerCase() === userAddress.toLowerCase());
+            return `
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">Audit Batch</h3>
+                        <form id="audit-batch-form">
+                            <input type="text" id="audit-batch-id-input" class="form-input" placeholder="Enter Batch ID" required>
+                            <textarea id="audit-notes" class="form-input" placeholder="Add notes/remarks" rows="3"></textarea>
+                            <button type="submit" class="btn-primary w-full">Update Blockchain Record</button>
+                        </form>
+                    </div>
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">Audit History</h3>
+                        <ul class="space-y-4">
+                            ${auditedBatches.length > 0 ? auditedBatches.map(batch => `
+                                <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                                    <div class="font-semibold text-gray-800">Batch ID: ${batch.batchId}</div>
+                                    <div class="text-sm text-gray-600">Status: ${statusMap[batch.status]}</div>
+                                    <div class="text-sm text-gray-600">Notes: ${batch.auditorNotes || 'N/A'}</div>
+                                </li>
+                            `).join('') : '<div class="text-gray-500">No audits found.</div>'}
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderManufacturerDashboard() {
+            const manufacturedBatches = batches.filter(b => b.manufacturer.toLowerCase() === userAddress.toLowerCase());
+            return `
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">Process New Batch</h3>
+                        <form id="process-batch-form">
+                            <input type="text" id="process-batch-id-input" class="form-input" placeholder="Enter Batch ID" required>
+                            <input type="text" id="product-type" class="form-input" placeholder="Final Product Type" required>
+                            <button type="submit" class="btn-primary w-full">Process Batch</button>
+                        </form>
+                    </div>
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">Product History</h3>
+                        <ul class="space-y-4">
+                            ${manufacturedBatches.length > 0 ? manufacturedBatches.map(batch => `
+                                <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                                    <div class="font-semibold text-gray-800">Product Batch ID: ${batch.batchId}</div>
+                                    <div class="text-sm text-gray-600">Product: ${batch.productType}</div>
+                                    <div class="text-sm text-gray-600">Status: ${statusMap[batch.status]}</div>
+                                </li>
+                            `).join('') : '<div class="text-gray-500">No manufactured batches found.</div>'}
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderDistributorDashboard() {
+            const dispatchedBatches = batches.filter(b => b.distributor.toLowerCase() === userAddress.toLowerCase());
+            return `
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">Distribute Product</h3>
+                        <form id="distribute-product-form">
+                            <input type="text" id="distribute-product-id-input" class="form-input" placeholder="Enter Product ID" required>
+                            <input type="text" id="destination" class="form-input" placeholder="Destination" required>
+                            <button type="submit" class="btn-primary w-full">Dispatch Product</button>
+                        </form>
+                    </div>
+                    <div class="dashboard-card">
+                        <h3 class="text-xl font-semibold mb-4">Dispatch History</h3>
+                        <ul class="space-y-4">
+                            ${dispatchedBatches.length > 0 ? dispatchedBatches.map(batch => `
+                                <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                                    <div class="font-semibold text-gray-800">Product ID: ${batch.batchId}</div>
+                                    <div class="text-sm text-gray-600">Destination: ${batch.destination}</div>
+                                    <div class="text-sm text-gray-600">Status: ${statusMap[batch.status]}</div>
+                                </li>
+                            `).join('') : '<div class="text-gray-500">No dispatches found.</div>'}
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderCustomerDashboard() {
+            return `
+                <div class="dashboard-card max-w-lg mx-auto">
+                    <h3 class="text-xl font-semibold mb-4 text-center">Trace Product Journey</h3>
+                    <div class="text-center">
+                        <p class="text-gray-600 mb-4">Enter the product ID to view its journey on the blockchain.</p>
+                        <input type="text" id="customer-batch-id" class="form-input w-full" placeholder="Enter Product ID">
+                        <button id="lookup-btn" class="btn-primary w-full mt-2">View Journey</button>
+                    </div>
+                    <div id="trace-journey-container" class="mt-8"></div>
+                </div>
+            `;
+        }
+        
+        // Render trace journey for customer view
+        function renderTraceJourney(batch) {
+            const container = document.getElementById('trace-journey-container');
+            if (!batch) {
+                container.innerHTML = `<div class="bg-red-100 text-red-700 p-4 rounded-lg text-center">Record not found or invalid ID.</div>`;
+                return;
+            }
+
+            container.innerHTML = `
+                <h4 class="text-2xl font-bold mb-4">Product Journey</h4>
+                <ul class="space-y-4 text-gray-700">
+                    <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                        <div class="font-semibold">Farmer</div>
+                        <div class="text-sm">Wallet: ${batch.farmer.substring(0,6)}...</div>
+                        <div class="text-sm">Crop: ${batch.cropType}</div>
+                        <div class="text-sm">Date: ${batch.harvestDate}</div>
+                    </li>
+                    <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                        <div class="font-semibold">Collector</div>
+                        <div class="text-sm">Wallet: ${batch.collector.substring(0,6)}...</div>
+                        <div class="text-sm">Date: ${batch.collectionDate}</div>
+                    </li>
+                    <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                        <div class="font-semibold">Auditor</div>
+                        <div class="text-sm">Wallet: ${batch.auditor.substring(0,6)}...</div>
+                        <div class="text-sm">Status: ${statusMap[batch.status]}</div>
+                        <div class="text-sm">Notes: ${batch.auditorNotes || 'N/A'}</div>
+                    </li>
+                    <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                        <div class="font-semibold">Manufacturer</div>
+                        <div class="text-sm">Wallet: ${batch.manufacturer.substring(0,6)}...</div>
+                        <div class="text-sm">Product: ${batch.productType}</div>
+                    </li>
+                    <li class="bg-gray-50 p-4 rounded-lg shadow-sm">
+                        <div class="font-semibold">Distributor</div>
+                        <div class="text-sm">Wallet: ${batch.distributor.substring(0,6)}...</div>
+                        <div class="text-sm">Destination: ${batch.destination}</div>
+                    </li>
+                </ul>
+            `;
+        }
+
+        // --- ETHERS.JS AND DAPP LOGIC ---
+        async function connectToMetamask() {
+            try {
+                if (typeof window.ethereum === 'undefined') {
+                    showModal("MetaMask is not installed. Please install it to use this DApp.");
+                    return;
+                }
+                await window.ethereum.request({ method: 'eth_requestAccounts' });
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                signer = provider.getSigner();
+                userAddress = await signer.getAddress();
+                contract = new ethers.Contract(contractAddress, abi, signer);
+                await getRoleAndFetchData();
+            } catch (error) {
+                console.error("Error connecting wallet:", error);
+                showModal("Could not connect to wallet. Please try again.");
+                userRole = null;
+                userAddress = null;
+                renderApp();
+            }
+        }
+
+        function disconnectWallet() {
+            userAddress = null;
+            userRole = null;
+            batches = [];
+            renderApp();
+        }
+        
+        async function getRoleAndFetchData() {
+            try {
+                const role = await contract.roles(userAddress);
+                userRole = role;
+                await fetchAllBatches();
+            } catch (error) {
+                console.error("Error getting user role:", error);
+                userRole = "unregistered";
+            }
+            renderApp();
+        }
+
+        async function fetchAllBatches() {
+            try {
+                if (userRole === 'unregistered') {
+                    batches = [];
+                    return;
+                }
+                
+                const userBatchIds = await contract.userBatches(userAddress);
+                const fetchedBatches = [];
+                for (const batchId of userBatchIds) {
+                    const batch = await contract.batches(batchId);
+                    const formattedBatch = {
+                        batchId: batchId,
+                        farmer: batch.farmer,
+                        cropType: batch.cropType,
+                        quantity: batch.quantity.toString(),
+                        harvestDate: batch.harvestDate,
+                        farmLocation: batch.farmLocation,
+                        status: batch.status,
+                        collector: batch.collector,
+                        collectionDate: batch.collectionDate,
+                        auditor: batch.auditor,
+                        auditorNotes: batch.auditorNotes,
+                        manufacturer: batch.manufacturer,
+                        productType: batch.productType,
+                        distributor: batch.distributor,
+                        destination: batch.destination
+                    };
+                    fetchedBatches.push(formattedBatch);
+                }
+                batches = fetchedBatches;
+            } catch (error) {
+                console.error("Error fetching batches:", error);
+            }
+        }
+        
+        async function fetchAllBatchesForCustomer() {
+            try {
+                // Fetch all batches for customer lookup (more complex, requires events or a public list)
+                // For this example, we'll assume a public function to get a batch by ID.
+            } catch (error) {
+                console.error("Error fetching batches for customer:", error);
+            }
+        }
+
+        // Event listeners and handlers
+        function attachEventListeners() {
+            if (userRole === 'farmer') {
+                document.getElementById('create-batch-form')?.addEventListener('submit', handleCreateBatchByFarmer);
+            } else {
+                document.getElementById('collect-batch-form')?.addEventListener('submit', handleCollectBatch);
+                document.getElementById('audit-batch-form')?.addEventListener('submit', handleAuditBatch);
+                document.getElementById('process-batch-form')?.addEventListener('submit', handleProcessBatch);
+                document.getElementById('distribute-product-form')?.addEventListener('submit', handleDistributeProduct);
+            }
+            
+            if (userRole === 'customer') {
+                document.getElementById('lookup-btn')?.addEventListener('click', handleCustomerLookup);
+            }
+        }
+
+        async function handleCreateBatchByFarmer(e) {
+            e.preventDefault();
+            const cropType = document.getElementById('crop-type').value;
+            const quantity = document.getElementById('quantity').value;
+            const harvestDate = document.getElementById('harvest-date').value;
+            const farmLocation = document.getElementById('farm-location').value;
+
+            try {
+                const response = await fetch('http://localhost:3000/api/create-batch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        cropType,
+                        quantity,
+                        harvestDate,
+                        farmLocation,
+                        farmerAddress: '0x1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B' // A dummy farmer address, to be replaced by a real one if needed
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    showModal(`Batch created successfully! Transaction Hash: ${result.transactionHash}`);
+                    e.target.reset();
+                    // In a real app, you'd fetch the farmer's batches from the server
+                    // For this example, we'll manually fetch all batches for simplicity
+                    // to show the update.
+                    await fetchAllBatches();
+                    renderApp();
+                } else {
+                    showModal(`Failed to create batch: ${result.message}`);
+                }
+            } catch (error) {
+                console.error("Error creating batch:", error);
+                showModal("Failed to connect to the server. Please check if the server is running.");
+            }
+        }
+
+        async function handleCollectBatch(e) {
+            e.preventDefault();
+            const batchId = document.getElementById('batch-id-input').value;
+            const collectionDate = document.getElementById('collection-date').value;
+
+            try {
+                const tx = await contract.collectBatch(batchId, collectionDate);
+                showModal("Transaction sent! Please wait for confirmation.");
+                await tx.wait();
+                showModal("Batch collected successfully!");
+                e.target.reset();
+                await fetchAllBatches();
+                renderApp();
+            } catch (error) {
+                console.error("Error collecting batch:", error);
+                showModal("Failed to collect batch. Check console for details.");
+            }
+        }
+        
+        async function handleAuditBatch(e) {
+            e.preventDefault();
+            const batchId = document.getElementById('audit-batch-id-input').value;
+            const notes = document.getElementById('audit-notes').value;
+
+            try {
+                const tx = await contract.auditBatch(batchId, notes);
+                showModal("Transaction sent! Please wait for confirmation.");
+                await tx.wait();
+                showModal("Batch audited successfully!");
+                e.target.reset();
+                await fetchAllBatches();
+                renderApp();
+            } catch (error) {
+                console.error("Error auditing batch:", error);
+                showModal("Failed to audit batch. Check console for details.");
+            }
+        }
+
+        async function handleProcessBatch(e) {
+            e.preventDefault();
+            const batchId = document.getElementById('process-batch-id-input').value;
+            const productType = document.getElementById('product-type').value;
+
+            try {
+                const tx = await contract.manufactureBatch(batchId, productType);
+                showModal("Transaction sent! Please wait for confirmation.");
+                await tx.wait();
+                showModal("Batch processed successfully!");
+                e.target.reset();
+                await fetchAllBatches();
+                renderApp();
+            } catch (error) {
+                console.error("Error processing batch:", error);
+                showModal("Failed to process batch. Check console for details.");
+            }
+        }
+
+        async function handleDistributeProduct(e) {
+            e.preventDefault();
+            const batchId = document.getElementById('distribute-product-id-input').value;
+            const destination = document.getElementById('destination').value;
+
+            try {
+                const tx = await contract.distributeBatch(batchId, destination);
+                showModal("Transaction sent! Please wait for confirmation.");
+                await tx.wait();
+                showModal("Product dispatched successfully!");
+                e.target.reset();
+                await fetchAllBatches();
+                renderApp();
+            } catch (error) {
+                console.error("Error dispatching product:", error);
+                showModal("Failed to dispatch product. Check console for details.");
+            }
+        }
+        
+        async function handleCustomerLookup() {
+            const batchId = document.getElementById('customer-batch-id').value;
+            if (!batchId) {
+                renderTraceJourney(null);
+                return;
+            }
+            try {
+                const batch = await contract.getBatchDetails(batchId);
+                const formattedBatch = {
+                    batchId: batchId,
+                    farmer: batch.farmer,
+                    cropType: batch.cropType,
+                    quantity: batch.quantity.toString(),
+                    harvestDate: batch.harvestDate,
+                    farmLocation: batch.farmLocation,
+                    status: batch.status,
+                    collector: batch.collector,
+                    collectionDate: batch.collectionDate,
+                    auditor: batch.auditor,
+                    auditorNotes: batch.auditorNotes,
+                    manufacturer: batch.manufacturer,
+                    productType: batch.productType,
+                    distributor: batch.distributor,
+                    destination: batch.destination
+                };
+                renderTraceJourney(formattedBatch);
+            } catch (error) {
+                console.error("Error fetching batch details:", error);
+                renderTraceJourney(null);
+            }
+        }
+
+        // Initial render on page load
+        document.addEventListener('DOMContentLoaded', renderApp);
+    </script>
+</body>
+
+</html>
